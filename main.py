@@ -17,12 +17,21 @@ Method (fitted on the 12 public practice snapshots):
     spike never inflates the game's level or growth.
   * Growth: log-linear slope of daily visits over the days since
     release, requiring the recent 7 days to grow too (the smaller of
-    the two slopes), shrunk toward zero for short histories. Growth
-    is projected exponentially for 30 days; a game's score is its
-    visits plus that projected future.
+    the two slopes), shrunk toward zero for short histories
+    (SHRINK_K = 2.5). Growth is projected exponentially for 30 days;
+    a game's score is its visits plus that projected future.
+  * Young games (<= 4 days of history) also get their growth capped
+    at YOUNG_CAP = 0.06/day: a 3-4 day log slope is mostly noise, and
+    extrapolating it for 30 days ranked flash launches above steady
+    growers that actually broke out (practice p01: a 4-day-old game
+    projected at 407k but finished at 22k, outranking the real
+    breakout).
   * New launches (<= 2 days of history, or <= 4 blended in) carry
     almost no trend, so their growth is taken from staying power
-    instead: favorites share and session length.
+    instead: favorites share and session length. The staying-power
+    prior is halved (PRIOR_SCALE = 0.4): on the practice snapshots
+    the full prior ranked fresh launches far above steady growers
+    that actually broke out, while the launches mostly fizzled.
   * Very old games (90+ days) never break out in the practice data,
     so their growth is capped at zero.
 Only games whose projected total reaches 100,000 are listed.
@@ -42,7 +51,9 @@ MAX_PICKS = 10
 NOTHING_WEEK_RATIO = 0.93
 G_MIN = -0.02
 G_MAX = 0.30
-SHRINK_K = 3.0
+SHRINK_K = 2.5
+PRIOR_SCALE = 0.4
+YOUNG_CAP = 0.06
 
 
 def median(values):
@@ -102,7 +113,7 @@ def quality_growth(game):
         q += 0.02
     if fav_share < 0.03 and sess < 8:
         q -= 0.03
-    return q
+    return q * PRIOR_SCALE
 
 
 def projected_total(game):
@@ -130,6 +141,8 @@ def projected_total(game):
     elif active <= 4:
         growth = 0.5 * growth + 0.5 * prior
     growth = max(G_MIN, min(G_MAX, growth))
+    if active <= 4:
+        growth = min(growth, YOUNG_CAP)
     if age >= 90:
         growth = min(growth, 0.0)
     future = 0.0
